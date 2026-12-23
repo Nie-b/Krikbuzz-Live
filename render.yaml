@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: krikbuzz-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node index.js
+    healthCheckPath: /api/health
+    plan: starter   # free plans sleep; the demo match must stay awake
+    numInstances: 2 # WebSocket hub scaled out via Redis pub/sub
+    envVars:
+      - {key: MONGODB_URI, sync: false}
+      - {key: JWT_SECRET, generateValue: true}
+      - {key: ADMIN_EMAIL, sync: false}
+      - {key: AI_URL, sync: false}
+      - key: REDIS_URL
+        fromService: {type: keyvalue, name: krikbuzz-redis, property: connectionString}
+  - type: web
+    name: krikbuzz-ai
+    runtime: python
+    rootDir: ai
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - {key: GROQ_API_KEY, sync: false}
+  - type: keyvalue
+    name: krikbuzz-redis
+    plan: starter
+    ipAllowList: []
