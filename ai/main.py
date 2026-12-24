@@ -43,18 +43,59 @@ async def moderate(req: Request):
     return {"blocked": bool(v and v.upper().startswith("BLOCK"))}
 
 NO = "I can't answer that from the match data I have."
+
 @app.post("/ask")
 async def ask(req: Request):
-    j = await req.json(); raw_q = str(j.get("question", "")).strip(); q = raw_q.lower(); d = j.get("data", {})
-    if not raw_q: return {"answer": NO}
-    t = await llm("Answer the cricket question using ONLY the JSON data. Quote numbers exactly as given, never invent or estimate any. If the data cannot answer, reply exactly: " + NO, f"DATA: {json.dumps(d)}\nQUESTION: {raw_q}")
-    if t: return {"answer": t}
-    bt, bw, sc = d.get("batters", []), d.get("bowlers", []), d.get("currentScore", {})
-    if re.search(r"top scorer|most runs|highest scorer", q) and bt: return {"answer": f"{bt[0]['name']} has the most runs: {bt[0]['runs']} off {bt[0]['balls']} balls."}
-    if re.search(r"six", q) and bt: x = max(bt, key=lambda b: b["sixes"]); return {"answer": f"{x['name']} has the most sixes: {x['sixes']}."}
-    if re.search(r"four|boundar", q) and bt: x = max(bt, key=lambda b: b["fours"]); return {"answer": f"{x['name']} has the most fours: {x['fours']}."}
-    if re.search(r"wicket|bowler", q) and bw: return {"answer": f"{bw[0]['name']} has the most wickets: {bw[0]['wickets']}."}
-    if re.search(r"score|runs|run rate|overs", q) and sc: return {"answer": f"Innings {sc['innings']}: {sc['runs']}/{sc['wickets']} after {sc['overs']} overs, run rate {sc['runRate']}."}
+    j = await req.json()
+    raw_q = str(j.get("question", "")).strip()
+    q = raw_q.lower()
+    d = j.get("data", {})
+
+    if not raw_q:
+        return {"answer": NO}
+
+    bt = d.get("batters", [])
+    bw = d.get("bowlers", [])
+    sc = d.get("currentScore", {})
+
+    # Current innings questions: answer directly from scoreboard
+    if re.search(r"how many wickets|wickets fallen|wickets lost|current innings.*wicket", q):
+        if sc and "wickets" in sc:
+            return {"answer": f"{sc['wickets']}"}
+        return {"answer": NO}
+
+    if re.search(r"how many runs|current score|current scorecard", q):
+        if sc and "runs" in sc:
+            return {"answer": f"{sc['runs']}/{sc['wickets']}"}
+        return {"answer": NO}
+
+    # Other questions use the LLM with match data only
+    t = await llm(
+        "Answer the cricket question using ONLY the JSON data. "
+        "Quote numbers exactly as given, never invent or estimate any. "
+        "If the data cannot answer, reply exactly: " + NO,
+        f"DATA: {json.dumps(d)}\nQUESTION: {raw_q}"
+    )
+    if t:
+        return {"answer": t}
+
+    if re.search(r"top scorer|most runs|highest scorer", q) and bt:
+        return {"answer": f"{bt[0]['name']} has the most runs: {bt[0]['runs']} off {bt[0]['balls']} balls."}
+
+    if re.search(r"six", q) and bt:
+        x = max(bt, key=lambda b: b["sixes"])
+        return {"answer": f"{x['name']} has the most sixes: {x['sixes']}."}
+
+    if re.search(r"four|boundar", q) and bt:
+        x = max(bt, key=lambda b: b["fours"])
+        return {"answer": f"{x['name']} has the most fours: {x['fours']}."}
+
+    if re.search(r"wicket|bowler", q) and bw:
+        return {"answer": f"{bw[0]['name']} has the most wickets: {bw[0]['wickets']}."}
+
+    if re.search(r"score|runs|run rate|overs", q) and sc:
+        return {"answer": f"Innings {sc['innings']}: {sc['runs']}/{sc['wickets']} after {sc['overs']} overs, run rate {sc['runRate']}."}
+
     return {"answer": NO}
 
 @app.post("/summary")
