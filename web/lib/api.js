@@ -1,4 +1,4 @@
-export const API_URL = process.env.NEXT_PUBLIC_API || 'http://localhost:4000';
+export const API_URL = process.env.NEXT_PUBLIC_API || 'https://krikbuzz-live-s9eh.onrender.com';
 export const WS_URL = API_URL.replace(/^http/, 'ws');
 
 /**
